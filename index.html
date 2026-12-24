@@ -619,8 +619,15 @@ function planSVG(){
 }
 function planOpen(){
  var d=document.getElementById('plan');
- d.innerHTML='<div class="pb2"><button id="pPr">طباعة / PDF</button><button id="pDl">تحميل SVG</button><button id="pCl">✕ قفل</button></div>'+planSVG();
+ d.innerHTML='<div class="pb2"><button id="pPr">طباعة / PDF</button><button id="pDl">تحميل SVG</button>'+
+  '<button id="pZm">−</button><span id="pZv" style="font:700 12px inherit;color:#3a4756;padding:8px 2px">100%</span>'+
+  '<button id="pZp">+</button><button id="pCl">✕ قفل</button></div>'+planSVG();
  d.classList.add('open');
+ var pz=1,svg=d.querySelector('svg');
+ function az(){svg.style.width=(pz*100)+'%';svg.style.maxWidth='none';document.getElementById('pZv').textContent=Math.round(pz*100)+'%';}
+ document.getElementById('pZp').onclick=function(){pz=Math.min(4,pz+0.5);az();};
+ document.getElementById('pZm').onclick=function(){pz=Math.max(1,pz-0.5);az();};
+ az();
  document.getElementById('pPr').onclick=function(){window.print();};
  document.getElementById('pDl').onclick=function(){var b=new Blob([planSVG()],{type:'image/svg+xml;charset=utf-8'}),u=URL.createObjectURL(b),
   a=document.createElement('a');a.href=u;a.download='plan.svg';document.body.appendChild(a);a.click();a.remove();};
