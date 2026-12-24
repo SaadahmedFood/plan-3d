@@ -51,6 +51,34 @@ padding:4px 0;color:#1d2733;background:none;outline:none}
 #panel .row{display:flex;gap:8px;margin-top:14px}
 #panel .row button{flex:1;padding:10px}
 </style>
+<style>
+#plan{position:fixed;inset:0;background:#e9edf1;z-index:20;display:none;overflow:auto;padding:8px 8px 20px;
+flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+#plan.open{display:flex}
+#plan .pb2{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;position:sticky;top:0}
+#plan .pb2 button{padding:9px 14px;font-size:12.5px}
+#plan svg{background:#fff;width:100%;height:auto;box-shadow:0 2px 12px rgba(20,30,50,.18);border-radius:6px}
+@media print{
+ @page{size:A4 landscape;margin:8mm}
+ body{background:#fff!important;overflow:visible!important}
+ #bar,#move,#hint,#lbl,#c,#panel{display:none!important}
+ #plan{position:static!important;display:block!important;inset:auto!important;padding:0!important;background:#fff!important;overflow:visible!important}
+ #plan .pb2{display:none!important}
+ #plan svg{box-shadow:none!important;border-radius:0!important;width:auto!important;height:186mm!important;max-width:100%!important;display:block;margin:0 auto}
+}
+</style>
+<style>
+#sun{position:fixed;bottom:0;left:0;right:0;background:#fff;z-index:8;padding:12px 14px 16px;display:none;
+box-shadow:0 -6px 20px rgba(20,30,50,.16);border-radius:14px 14px 0 0}
+#sun.open{display:block}
+#sun .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#sun .sh b{font-size:13.5px;color:#1d2733}
+#sun label{display:flex;align-items:center;gap:10px;font-size:12px;color:#3a4756;margin:10px 0}
+#sun label span{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;color:#1f6feb}
+#sun input[type=range]{flex:1;accent-color:#1f6feb;height:22px}
+#sun .info{font-size:11.5px;color:#5a6674;margin-top:8px;line-height:1.6}
+#sun label.ck{font-size:12px}
+</style>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -64,10 +92,18 @@ padding:4px 0;color:#1d2733;background:none;outline:none}
   <button id="bAv" class="on">الشخص</button>
   <button id="bPov">منظوره</button>
   <button id="bDim" class="on">مقاسات</button>
+  <button id="bPlan">مخطط</button>
+  <button id="bSun">شمس</button>
   <button id="bSet">إعدادات</button>
 </div>
 <div id="move"><button id="mF">▲</button><button id="mB">▼</button></div>
 <div id="panel"></div>
+<div id="plan"></div>
+<div id="sun"><div class="sh"><b>الشمس والنهار</b><button id="sX">✕</button></div>
+ <label>الساعة<input id="sH" type="range" min="5" max="19" step="0.25" value="10.5"><span id="sHv">10:30</span></label>
+ <label>لفة الشقة<input id="sR" type="range" min="0" max="350" step="10" value="0"><span id="sRv">0°</span></label>
+ <label class="ck"><input id="sP" type="checkbox" checked> بقع الشمس على الأرض</label>
+ <div class="info" id="sInfo"></div></div>
 <div id="hint">اسحب للدوران · بإصبعين للتقريب · في وضع «داخل» اسحب لتنظر واضغط ▲ لتمشي</div>
 <script>
 "use strict";
@@ -77,16 +113,16 @@ if(!gl){document.body.innerHTML='<p style="padding:24px;font:16px sans-serif">ا
 var VS="attribute vec3 p;attribute vec3 n;attribute vec3 col;uniform mat4 mvp;uniform mat4 mv;"+
 "varying vec3 vn;varying vec3 vc;varying vec3 vp;void main(){vn=n;vc=col;vec4 v=mv*vec4(p,1.0);"+
 "vp=v.xyz;gl_Position=mvp*vec4(p,1.0);}";
-var FS="precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform vec3 eye;uniform float al;"+
-"void main(){vec3 N=normalize(vn);vec3 L=normalize(vec3(0.42,0.86,0.30));float d=max(dot(N,L),0.0);"+
-"float d2=max(dot(N,normalize(vec3(-0.65,0.35,-0.55))),0.0);float a=0.58;vec3 c=vc*(a+0.55*d+0.20*d2);"+
+var FS="precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform vec3 eye;uniform float al;uniform vec3 uS;"+
+"void main(){vec3 N=normalize(vn);vec3 L=normalize(uS);float d=max(dot(N,L),0.0);"+
+"float d2=max(dot(N,normalize(vec3(-0.65,0.35,-0.55))),0.0);float a=0.54;vec3 c=vc*(a+0.55*d+0.20*d2);"+
 "float f=clamp((length(eye-vp)-26.0)/70.0,0.0,0.35);c=mix(c,vec3(0.90,0.92,0.94),f);gl_FragColor=vec4(c,al);}";
 function sh(t,s){var o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
 if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;}
 var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));
 gl.linkProgram(pr);gl.useProgram(pr);
 var A={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),col:gl.getAttribLocation(pr,'col')};
-var U={mvp:gl.getUniformLocation(pr,'mvp'),mv:gl.getUniformLocation(pr,'mv'),eye:gl.getUniformLocation(pr,'eye'),al:gl.getUniformLocation(pr,'al')};
+var U={mvp:gl.getUniformLocation(pr,'mvp'),mv:gl.getUniformLocation(pr,'mv'),eye:gl.getUniformLocation(pr,'eye'),al:gl.getUniformLocation(pr,'al'),uS:gl.getUniformLocation(pr,'uS')};
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
 function M(){return new Float32Array(16);}
 function persp(m,fov,asp,n,f){var t=1/Math.tan(fov/2);m.fill(0);m[0]=t/asp;m[5]=t;m[10]=(f+n)/(n-f);m[11]=-1;m[14]=2*f*n/(n-f);return m;}
@@ -130,7 +166,7 @@ step:[0.690,0.680,0.650],nose:[0.430,0.435,0.430],door:[0.520,0.355,0.215],frame
 ground:[0.865,0.880,0.900],rail:[0.330,0.345,0.360],sill:[0.700,0.700,0.690],
 bed:[0.880,0.885,0.895],bed2:[0.760,0.780,0.800],ward:[0.560,0.430,0.310],sofa:[0.330,0.400,0.480],
 tbl:[0.480,0.370,0.270],counter:[0.820,0.820,0.830],fix:[0.955,0.960,0.965],steel:[0.620,0.650,0.680],
-sunp:[1.0,0.96,0.78]};
+sunp:[1.0,0.985,0.905]};
 var glass=[0.60,0.79,0.90];
 function W(x0,z0,x1,z1,th,h,ops){var dx=x1-x0,dz=z1-z0,L=Math.hypot(dx,dz);dx/=L;dz/=L;
 ops=(ops||[]).slice().sort(function(a,b){return a[0]-b[0];});var cur=0;
@@ -141,7 +177,9 @@ function seg(s,e,y0,y1){if(e-s<1e-4||y1-y0<1e-4)return;
  if(y1>=h-1e-6){box(c[0],h,c[1],c[2],h+0.035,c[3],C.cap);}}
 for(var i=0;i<ops.length;i++){var o=ops[i];seg(cur,o[0],0,h);seg(o[0],o[1],0,o[2]);seg(o[0],o[1],o[3],h);cur=o[1];}
 seg(cur,L,0,h);}
+var WIN=[];
 function win(x0,z0,x1,z1,th,s,e,y0,y1){var dx=x1-x0,dz=z1-z0,L=Math.hypot(dx,dz);dx/=L;dz/=L;
+ WIN.push({x0:x0,z0:z0,x1:x1,z1:z1,s:s,e:e,y0:y0,y1:y1});
  var ax=x0+dx*s,az=z0+dz*s,bx=x0+dx*e,bz=z0+dz*e,ft=0.07;
  bar([ax,y0,az],[bx,y0,bz],ft,C.frame);bar([ax,y1,az],[bx,y1,bz],ft,C.frame);
  bar([ax,y0,az],[ax,y1,az],ft,C.frame);bar([bx,y0,bz],[bx,y1,bz],ft,C.frame);
@@ -204,38 +242,39 @@ function furn(g){var r=g.rooms,H=g.H;
  f(m.x+0.10,m.Z-0.52,0.55,0.40,0.90,0.94,C.steel);
  f(m.x+0.75,m.Z-0.55,0.70,0.60,0,1.85,C.steel);
 }
-function build(){V.o.length=0;V.t.length=0;COL.length=0;var g=G,H=g.H;
+function walls(g){
+ var H=g.H,x0=g.x0,x1=g.x1,x2=g.x2,x3=g.x3,x4=g.x4,xR=g.xR,Wt=g.Wt,z0=g.z0,z1=g.z1,z2=g.z2,zB=g.zB,Zt=g.Zt,
+     bx1=g.bx1,bx2=g.bx2,bx3=g.bx3,bx4=g.bx4,bathT=g.bathT,kitT=g.kitT;
+ return [
+  {a:[0,0.125],b:[Wt,0.125],th:T,ops:[[x0+0.35,x1-0.35,0.9,2.3,'w'],[x2+0.50,x3-0.50,0.9,2.3,'w'],[xR-1.55,xR-0.55,0,2.1,'d',-1]]},
+  {a:[0,Zt-0.125],b:[Wt,Zt-0.125],th:T,ops:[[x0+0.50,bx1-0.50,0.9,2.3,'w'],[bx2+0.35,bx3-0.35,1.3,2.2,'w'],[bx4+0.40,xR-0.40,0.9,2.3,'w']]},
+  {a:[0.125,0],b:[0.125,Zt],th:T,ops:[[z2+0.90,z2+2.90,0.9,2.3,'w']]},
+  {a:[Wt-0.125,0],b:[Wt-0.125,Zt],th:T,ops:[[z0+1.20,z0+3.00,1.3,2.6,'w']]},
+  {a:[x1+t/2,z0],b:[x1+t/2,z1],th:t,ops:[[z1-1.15-z0,z1-0.25-z0,0,2.1,'d',1]]},
+  {a:[x0,z1+t/2],b:[x3,z1+t/2],th:t,ops:[[bx1-1.15-x0,bx1-0.25-x0,0,2.1,'d',1],[bx4-x0,x3-x0,0,2.40,'d',1]]},
+  {a:[x3+t/2,z0],b:[x3+t/2,kitT],th:t,ops:[[1.15,2.05,0,2.1,'d',1]]},
+  {a:[bx1+t/2,z2],b:[bx1+t/2,zB],th:t,ops:[]},
+  {a:[bx3+t/2,z2],b:[bx3+t/2,zB],th:t,ops:[[1.00,1.90,0,2.1,'d',1]]},
+  {a:[bx2,bathT-t/2],b:[bx3,bathT-t/2],th:t,ops:[[0.35,1.25,0,2.1,'d',1]]},
+  {a:[bx4,kitT-t/2],b:[xR,kitT-t/2],th:t,ops:[[0.08,x4-bx4-0.02,0,2.20,'o']]}
+ ];
+}
+function build(){V.o.length=0;V.t.length=0;COL.length=0;WIN.length=0;var g=G,H=g.H;
  qd(C.ground,V.o,[-9,-0.30,-9],[-9,-0.30,g.Zt+9],[g.Wt+9,-0.30,g.Zt+9],[g.Wt+9,-0.30,-9]);
  box(-0.15,-0.32,-0.15,g.Wt+0.15,-0.02,g.Zt+0.15,C.slab);
  for(var i=0;i<g.rooms.length;i++){var r=g.rooms[i];box(r.x,-0.02,r.z,r.X,0,r.Z,r.c);}
  var x0=g.x0,x1=g.x1,x2=g.x2,x3=g.x3,x4=g.x4,xR=g.xR,Wt=g.Wt,z0=g.z0,z1=g.z1,z2=g.z2,zB=g.zB,Zt=g.Zt,
      bx1=g.bx1,bx2=g.bx2,bx3=g.bx3,bx4=g.bx4,bathT=g.bathT,kitT=g.kitT;
- W(0,0.125,Wt,0.125,T,H,[[x0+0.35,x1-0.35,0.9,2.3],[x2+0.50,x3-0.50,0.9,2.3],[xR-1.55,xR-0.55,0,2.1]]);
- W(0,Zt-0.125,Wt,Zt-0.125,T,H,[[x0+0.50,bx1-0.50,0.9,2.3],[bx2+0.35,bx3-0.35,1.3,2.2],[bx4+0.40,xR-0.40,0.9,2.3]]);
- W(0.125,0,0.125,Zt,T,H,[[z2+0.90,z2+2.90,0.9,2.3]]);
- W(Wt-0.125,0,Wt-0.125,Zt,T,H,[[z0+1.20,z0+3.00,1.3,2.6]]);
- W(x1+t/2,z0,x1+t/2,z1,t,H,[[z1-1.15-z0,z1-0.25-z0,0,2.1]]);
- W(x0,z1+t/2,x3,z1+t/2,t,H,[[bx1-1.15-x0,bx1-0.25-x0,0,2.1],[bx4-x0,x3-x0,0,2.40]]);
- W(x3+t/2,z0,x3+t/2,kitT,t,H,[[1.15,2.05,0,2.1]]);
- W(bx1+t/2,z2,bx1+t/2,zB,t,H,[]);
- W(bx3+t/2,z2,bx3+t/2,zB,t,H,[[1.00,1.90,0,2.1]]);
- W(bx2,bathT-t/2,bx3,bathT-t/2,t,H,[[0.35,1.25,0,2.1]]);
- W(bx4,kitT-t/2,xR,kitT-t/2,t,H,[[0.08,x4-bx4-0.02,0,2.20]]);
- win(0,0.125,Wt,0.125,T,x0+0.35,x1-0.35,0.9,2.3);
- win(0,0.125,Wt,0.125,T,x2+0.50,x3-0.50,0.9,2.3);
- win(0,Zt-0.125,Wt,Zt-0.125,T,x0+0.50,bx1-0.50,0.9,2.3);
- win(0,Zt-0.125,Wt,Zt-0.125,T,bx2+0.35,bx3-0.35,1.3,2.2);
- win(0,Zt-0.125,Wt,Zt-0.125,T,bx4+0.40,xR-0.40,0.9,2.3);
- win(0.125,0,0.125,Zt,T,z2+0.90,z2+2.90,0.9,2.3);
- win(Wt-0.125,0,Wt-0.125,Zt,T,z0+1.20,z0+3.00,1.3,2.6);
- door(0,0.125,Wt,0.125,xR-1.55,xR-0.55,2.1,-1);
- door(x1+t/2,z0,x1+t/2,z1,z1-1.15-z0,z1-0.25-z0,2.1,1);
- door(x0,z1+t/2,x3,z1+t/2,bx1-1.15-x0,bx1-0.25-x0,2.1,1);
- door(x3+t/2,z0,x3+t/2,kitT,1.15,2.05,2.1,1);
- door(bx3+t/2,z2,bx3+t/2,zB,1.00,1.90,2.1,1);
- door(bx2,bathT-t/2,bx3,bathT-t/2,0.35,1.25,2.1,1);
+ var WL=walls(g);
+ for(var wi=0;wi<WL.length;wi++){var wl=WL[wi],wo=wl.ops,wi2=[];
+  for(var k=0;k<wo.length;k++)wi2.push([wo[k][0],wo[k][1],wo[k][2],wo[k][3]]);
+  W(wl.a[0],wl.a[1],wl.b[0],wl.b[1],wl.th,H,wi2);
+  for(var k2=0;k2<wo.length;k2++){var op=wo[k2];
+   if(op[4]==='w')win(wl.a[0],wl.a[1],wl.b[0],wl.b[1],wl.th,op[0],op[1],op[2],op[3]);
+   else if(op[4]==='d')door(wl.a[0],wl.a[1],wl.b[0],wl.b[1],op[0],op[1],op[2],op[5]||1);}}
  stair(g);
  if(furnOn)furn(g);
+ sunGeom();
 }
 function stair(g){var H=g.H,sx0=g.x4,sx1=g.xR,sp=(sx0+sx1)/2,sw=0.05;
  var rise=H/20,tr=0.30,zTop=g.z0+2.15,zBot=zTop+3.0,zEnd=g.kitT-0.15;
@@ -251,9 +290,43 @@ function stair(g){var H=g.H,sx0=g.x4,sx1=g.xR,sp=(sx0+sx1)/2,sw=0.05;
  for(var q=0;q<5;q++){var pz=zBot-0.05-q*0.72,py=(zBot-pz)/tr*rise;
   bar([sp+0.08,py,pz],[sp+0.08,py+0.95,pz],0.035,C.rail);}
 }
-var BO=gl.createBuffer(),BT=gl.createBuffer(),BA=gl.createBuffer(),AVB=[];
+var BO=gl.createBuffer(),BT=gl.createBuffer(),BA=gl.createBuffer(),BS=gl.createBuffer(),AVB=[];
+var SUN={h:10.5,rot:0,patch:true};
+V.s=[];
+function sunDir(){var f=(SUN.h-6)/12*Math.PI,el=Math.sin(f)*0.98,r=SUN.rot*Math.PI/180;
+ var ce=Math.cos(el),x=Math.cos(f)*ce,z=Math.sin(f)*ce,y=Math.sin(el);
+ return {x:x*Math.cos(r)+z*Math.sin(r),y:y,z:-x*Math.sin(r)+z*Math.cos(r)};}
+function clipPoly(poly,xa,za,xb,zb){
+ function ce(p,ins,itr){var out=[];for(var i=0;i<p.length;i++){var A=p[i],B=p[(i+1)%p.length],ai=ins(A),bi=ins(B);
+  if(ai)out.push(A);if(ai!==bi)out.push(itr(A,B));}return out;}
+ var p=poly;
+ p=ce(p,function(q){return q[0]>=xa;},function(A,B){var t=(xa-A[0])/(B[0]-A[0]);return [xa,A[1]+(B[1]-A[1])*t];});
+ p=ce(p,function(q){return q[0]<=xb;},function(A,B){var t=(xb-A[0])/(B[0]-A[0]);return [xb,A[1]+(B[1]-A[1])*t];});
+ p=ce(p,function(q){return q[1]>=za;},function(A,B){var t=(za-A[1])/(B[1]-A[1]);return [A[0]+(B[0]-A[0])*t,za];});
+ p=ce(p,function(q){return q[1]<=zb;},function(A,B){var t=(zb-A[1])/(B[1]-A[1]);return [A[0]+(B[0]-A[0])*t,zb];});
+ return p;}
+function sunGeom(){V.s.length=0;SUN.hit=[];var S=sunDir();
+ if(!SUN.patch||S.y<0.10)return;
+ for(var i=0;i<WIN.length;i++){var w=WIN[i];
+  var dx=w.x1-w.x0,dz=w.z1-w.z0,L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;var nx=-dz,nz=dx;
+  var ax=w.x0+dx*w.s,az=w.z0+dz*w.s,bx=w.x0+dx*w.e,bz=w.z0+dz*w.e;
+  var mx=(ax+bx)/2,mz=(az+bz)/2,ri=inRoom(mx+nx*0.45,mz+nz*0.45);
+  if(ri<0)ri=inRoom(mx-nx*0.45,mz-nz*0.45);
+  if(ri<0)continue;
+  var r=G.rooms[ri];
+  function hit(x,y,z){return [x-S.x*y/S.y,z-S.z*y/S.y];}
+  var poly=[hit(ax,w.y1,az),hit(bx,w.y1,bz),hit(bx,w.y0,bz),hit(ax,w.y0,az)];
+  poly=clipPoly(poly,r.x+0.02,r.z+0.02,r.X-0.02,r.Z-0.02);
+  if(poly.length<3)continue;
+  if(SUN.hit.indexOf(r.n)<0)SUN.hit.push(r.n);
+  for(var k=1;k+1<poly.length;k++){
+   var A=[poly[0][0],0.009,poly[0][1]],B=[poly[k][0],0.009,poly[k][1]],Cc=[poly[k+1][0],0.009,poly[k+1][1]];
+   tri(C.sunp,V.s,A,B,Cc);tri(C.sunp,V.s,A,Cc,B);}
+ }}
+
 function upload(){gl.bindBuffer(gl.ARRAY_BUFFER,BO);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V.o),gl.STATIC_DRAW);
- gl.bindBuffer(gl.ARRAY_BUFFER,BT);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V.t),gl.STATIC_DRAW);}
+ gl.bindBuffer(gl.ARRAY_BUFFER,BT);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V.t),gl.STATIC_DRAW);
+ gl.bindBuffer(gl.ARRAY_BUFFER,BS);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V.s),gl.STATIC_DRAW);}
 function bindBuf(b,n){gl.bindBuffer(gl.ARRAY_BUFFER,b);
  gl.enableVertexAttribArray(A.p);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,36,0);
  gl.enableVertexAttribArray(A.n);gl.vertexAttribPointer(A.n,3,gl.FLOAT,false,36,12);
@@ -313,8 +386,10 @@ function draw(){var v=view(),P=persp(M(),v.fov,Wc/Hc,mode==='orbit'?0.15:0.04,26
  gl.clearColor(0.925,0.940,0.955,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.useProgram(pr);gl.uniformMatrix4fv(U.mvp,false,MVP);gl.uniformMatrix4fv(U.mv,false,Vv);
  gl.uniform3fv(U.eye,new Float32Array(v.e));
+ var SD=sunDir();gl.uniform3f(U.uS,SD.x,SD.y,SD.z);
  gl.enable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.al,1);
  bindBuf(BO);gl.drawArrays(gl.TRIANGLES,0,V.o.length/9);
+ if(V.s.length){gl.disable(gl.CULL_FACE);bindBuf(BS);gl.drawArrays(gl.TRIANGLES,0,V.s.length/9);gl.enable(gl.CULL_FACE);}
  gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  gl.depthMask(false);gl.uniform1f(U.al,0.42);bindBuf(BT);gl.drawArrays(gl.TRIANGLES,0,V.t.length/9);
  if(AVB.length){gl.depthMask(true);gl.uniform1f(U.al,1);gl.bindBuffer(gl.ARRAY_BUFFER,BA);
@@ -462,6 +537,123 @@ function rebuild(){
  if(G.path&&G.path.length){AV.x=G.path[0][0];AV.z=G.path[0][1];AV.i=1;}
  if(!free(WP.x,WP.z)){WP.x=G.x3-0.9;WP.z=G.z0+2.0;}
 }
+
+/* ================= printable plan (top view + dimensions) ================= */
+function inRoom(x,z){for(var i=0;i<G.rooms.length;i++){var r=G.rooms[i];
+ if(x>=r.x-0.02&&x<=r.X+0.02&&z>=r.z-0.02&&z<=r.Z+0.02)return i;}return -1;}
+function planSVG(){
+ var g=G,S=88,MX=165,MY=180;
+ var VW=g.Wt*S+2*MX,VH=g.Zt*S+2*MY;
+ function PX(x){return (x*S+MX).toFixed(1);}
+ function PZ(z){return (z*S+MY).toFixed(1);}
+ var o=[];
+ o.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+VW.toFixed(0)+' '+VH.toFixed(0)+
+  '" font-family="-apple-system,Segoe UI,Tahoma,Arial,sans-serif" direction="rtl">');
+ o.push('<rect width="100%" height="100%" fill="#fff"/>');
+ for(var i=0;i<g.rooms.length;i++){var r=g.rooms[i];
+  o.push('<rect x="'+PX(r.x)+'" y="'+PZ(r.z)+'" width="'+((r.X-r.x)*S).toFixed(1)+'" height="'+((r.Z-r.z)*S).toFixed(1)+'" fill="#f4f7fa"/>');}
+ var WL=walls(g);
+ for(i=0;i<WL.length;i++){var w=WL[i];
+  o.push('<line x1="'+PX(w.a[0])+'" y1="'+PZ(w.a[1])+'" x2="'+PX(w.b[0])+'" y2="'+PZ(w.b[1])+
+   '" stroke="#39404a" stroke-width="'+(w.th*S).toFixed(1)+'" stroke-linecap="butt"/>');}
+ for(i=0;i<WL.length;i++){var w2=WL[i],dx=w2.b[0]-w2.a[0],dz=w2.b[1]-w2.a[1],L=Math.hypot(dx,dz)||1;
+  dx/=L;dz/=L;var nx=-dz,nz=dx;
+  for(var j=0;j<w2.ops.length;j++){var op=w2.ops[j],s=op[0],e=op[1],kind=op[4];
+   var ax=w2.a[0]+dx*s,az=w2.a[1]+dz*s,bx=w2.a[0]+dx*e,bz=w2.a[1]+dz*e;
+   o.push('<line x1="'+PX(ax)+'" y1="'+PZ(az)+'" x2="'+PX(bx)+'" y2="'+PZ(bz)+
+    '" stroke="#fff" stroke-width="'+(w2.th*S+1.6).toFixed(1)+'"/>');
+   if(kind==='w'){
+    var h=w2.th/2;
+    o.push('<polygon points="'+PX(ax+nx*h)+','+PZ(az+nz*h)+' '+PX(bx+nx*h)+','+PZ(bz+nz*h)+' '+
+      PX(bx-nx*h)+','+PZ(bz-nz*h)+' '+PX(ax-nx*h)+','+PZ(az-nz*h)+'" fill="#fff" stroke="#2b7fd4" stroke-width="1.6"/>');
+    o.push('<line x1="'+PX(ax)+'" y1="'+PZ(az)+'" x2="'+PX(bx)+'" y2="'+PZ(bz)+'" stroke="#2b7fd4" stroke-width="1.2" opacity="0.8"/>');
+   } else if(kind==='d'){
+    var mid=[(ax+bx)/2,(az+bz)/2],side=inRoom(mid[0]+nx*0.45,mid[1]+nz*0.45);
+    var sgn=(side>=0)?1:-1;var px=nx*sgn,pz=nz*sgn,ww=e-s;
+    var hx=ax,hz=az,lx=ax+px*ww,lz=az+pz*ww;
+    var hX=+PX(hx),hY=+PZ(hz),lX=+PX(lx),lY=+PZ(lz),eX=+PX(bx),eY=+PZ(bz);
+    var cr=(lX-hX)*(eY-hY)-(lY-hY)*(eX-hX),swf=cr>0?1:0;
+    o.push('<path d="M '+hX+','+hY+' L '+lX+','+lY+' A '+(ww*S).toFixed(1)+','+(ww*S).toFixed(1)+
+      ' 0 0,'+swf+' '+eX+','+eY+'" fill="none" stroke="#8a6a3c" stroke-width="1.3" stroke-dasharray="4 3"/>');
+    o.push('<line x1="'+hX+'" y1="'+hY+'" x2="'+lX+'" y2="'+lY+'" stroke="#8a6a3c" stroke-width="2"/>');
+   } else {
+    o.push('<line x1="'+PX(ax)+'" y1="'+PZ(az)+'" x2="'+PX(bx)+'" y2="'+PZ(bz)+'" stroke="#39404a" stroke-width="1.1" stroke-dasharray="7 5"/>');
+   }
+  }}
+ var st=g,sx0=st.x4,sx1=st.xR,sp=(sx0+sx1)/2,tr=0.30,zTop=st.z0+2.15,zBot=zTop+3.0;
+ for(i=0;i<10;i++){var zz=zBot-i*tr;
+  o.push('<line x1="'+PX(sp)+'" y1="'+PZ(zz)+'" x2="'+PX(sx1)+'" y2="'+PZ(zz)+'" stroke="#6b7683" stroke-width="1"/>');
+  o.push('<line x1="'+PX(sx0)+'" y1="'+PZ(zTop+i*tr)+'" x2="'+PX(sp)+'" y2="'+PZ(zTop+i*tr)+'" stroke="#6b7683" stroke-width="1"/>');}
+ o.push('<line x1="'+PX(sp)+'" y1="'+PZ(zTop)+'" x2="'+PX(sp)+'" y2="'+PZ(zBot)+'" stroke="#6b7683" stroke-width="1.4"/>');
+ o.push('<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#6b7683"/></marker></defs>');
+ o.push('<line x1="'+PX(sp+0.30)+'" y1="'+PZ(zBot-0.30)+'" x2="'+PX(sp+0.30)+'" y2="'+PZ(zTop+0.30)+'" stroke="#6b7683" stroke-width="1.2" marker-end="url(#ar)"/>');
+ for(i=0;i<g.rooms.length;i++){var rr=g.rooms[i],cx=(rr.x+rr.X)/2,cy=(rr.z+rr.Z)/2,ar2=(rr.X-rr.x)*(rr.Z-rr.z);
+  var pw=Math.max(74,rr.n.length*9.5),ph=44;
+  o.push('<rect x="'+(+PX(cx)-pw/2)+'" y="'+(+PZ(cy)-20)+'" width="'+pw+'" height="'+ph+'" rx="5" fill="#ffffff" opacity="0.88"/>');
+  o.push('<text x="'+PX(cx)+'" y="'+(+PZ(cy)-4)+'" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2733">'+rr.n+'</text>');
+  o.push('<text x="'+PX(cx)+'" y="'+(+PZ(cy)+13)+'" text-anchor="middle" font-size="12.5" fill="#3a4756" direction="ltr">'+(rr.X-rr.x).toFixed(2)+' × '+(rr.Z-rr.z).toFixed(2)+'</text>');
+  o.push('<text x="'+PX(cx)+'" y="'+(+PZ(cy)+28)+'" text-anchor="middle" font-size="10.5" fill="#7a8794" direction="ltr">'+ar2.toFixed(2)+' m²</text>');}
+ function dimH(x1,x2,z,lab,fs){var y=PZ(z),a=PX(x1),b=PX(x2);
+  o.push('<line x1="'+a+'" y1="'+y+'" x2="'+b+'" y2="'+y+'" stroke="#1f6feb" stroke-width="1"/>');
+  o.push('<line x1="'+a+'" y1="'+(+y-5)+'" x2="'+a+'" y2="'+(+y+5)+'" stroke="#1f6feb" stroke-width="1.4"/>');
+  o.push('<line x1="'+b+'" y1="'+(+y-5)+'" x2="'+b+'" y2="'+(+y+5)+'" stroke="#1f6feb" stroke-width="1.4"/>');
+  o.push('<text x="'+((+a+ +b)/2)+'" y="'+(+y-7)+'" text-anchor="middle" font-size="'+(fs||11.5)+'" fill="#1f6feb">'+lab+'</text>');}
+ function dimV(z1,z2,x,lab,fs){var xx=PX(x),a=PZ(z1),b=PZ(z2);
+  o.push('<line x1="'+xx+'" y1="'+a+'" x2="'+xx+'" y2="'+b+'" stroke="#1f6feb" stroke-width="1"/>');
+  o.push('<line x1="'+(+xx-5)+'" y1="'+a+'" x2="'+(+xx+5)+'" y2="'+a+'" stroke="#1f6feb" stroke-width="1.4"/>');
+  o.push('<line x1="'+(+xx-5)+'" y1="'+b+'" x2="'+(+xx+5)+'" y2="'+b+'" stroke="#1f6feb" stroke-width="1.4"/>');
+  o.push('<text x="'+(+xx-8)+'" y="'+((+a+ +b)/2)+'" text-anchor="middle" font-size="'+(fs||11.5)+'" fill="#1f6feb" transform="rotate(-90 '+(+xx-8)+' '+((+a+ +b)/2)+')" direction="ltr">'+lab+'</text>');}
+ dimH(g.x0,g.x1,-0.45,(g.x1-g.x0).toFixed(2));
+ dimH(g.x2,g.x3,-0.45,(g.x3-g.x2).toFixed(2));
+ dimH(g.x4,g.xR,-0.45,(g.xR-g.x4).toFixed(2));
+ dimH(0,g.Wt,-1.05,g.Wt.toFixed(2),13);
+ dimV(g.z0,g.z1,-0.45,(g.z1-g.z0).toFixed(2));
+ dimV(g.z2,g.zB,-0.45,(g.zB-g.z2).toFixed(2));
+ dimV(0,g.Zt,-1.05,g.Zt.toFixed(2),13);
+ var tot=0;for(i=0;i<g.rooms.length;i++)tot+=(g.rooms[i].X-g.rooms[i].x)*(g.rooms[i].Z-g.rooms[i].z);
+ o.push('<text x="'+PX(g.Wt)+'" y="'+(VH-56)+'" font-size="15" font-weight="700" fill="#1d2733">مخطط الشقة — منظر من فوق</text>');
+ o.push('<text x="'+PX(g.Wt)+'" y="'+(VH-34)+'" font-size="11.5" fill="#3a4756">كل الأبعاد بالمتر · المساحة الخارجية · مساحة الغرف '+tot.toFixed(2)+' م² · ارتفاع السقف '+P.H.toFixed(2)+' م · الأبواب 2.10 م</text>');
+ o.push('<text x="'+PX(0)+'" y="'+(VH-34)+'" font-size="11" fill="#7a8794" direction="ltr">'+new Date().toLocaleDateString('en-GB')+'</text>');
+ o.push('</svg>');
+ return o.join('');
+}
+function planOpen(){
+ var d=document.getElementById('plan');
+ d.innerHTML='<div class="pb2"><button id="pPr">طباعة / PDF</button><button id="pDl">تحميل SVG</button><button id="pCl">✕ قفل</button></div>'+planSVG();
+ d.classList.add('open');
+ document.getElementById('pPr').onclick=function(){window.print();};
+ document.getElementById('pDl').onclick=function(){var b=new Blob([planSVG()],{type:'image/svg+xml;charset=utf-8'}),u=URL.createObjectURL(b),
+  a=document.createElement('a');a.href=u;a.download='plan.svg';document.body.appendChild(a);a.click();a.remove();};
+ document.getElementById('pCl').onclick=function(){d.classList.remove('open');};
+}
+document.getElementById('bPlan').onclick=planOpen;
+
+
+/* ================= sun ================= */
+function sunUI(){
+ var h=document.getElementById('sH'),r=document.getElementById('sR'),p=document.getElementById('sP');
+ function hh(){var t=Math.round(SUN.h*60),H2=Math.floor(t/60),M=t%60;
+  return (H2<10?'0':'')+H2+':'+(M<10?'0':'')+M;}
+ function upd(){
+  SUN.h=+h.value;SUN.rot=+r.value;SUN.patch=p.checked;
+  document.getElementById('sHv').textContent=hh();
+  document.getElementById('sRv').textContent=SUN.rot+'\u00b0';
+  sunGeom();upload();
+  var S=sunDir(),names=SUN.hit||[];
+  var el=Math.round(Math.asin(Math.max(0,Math.min(1,S.y)))*180/Math.PI);
+  var txt='';
+  if(SUN.h<6||SUN.h>18)txt='الشمس غايبة — مفيش ضوء مباشر.';
+  else txt='ارتفاع الشمس '+el+'\u00b0 · '+hh();
+  txt+=(names.length?' · الضوء بيدخل: '+names.join('، '):' · مفيش ضوء مباشر جوه');
+  document.getElementById('sInfo').textContent=txt;
+ }
+ h.oninput=upd;r.oninput=upd;p.onchange=upd;
+ document.getElementById('sX').onclick=function(){document.getElementById('sun').classList.remove('open');};
+ document.getElementById('bSun').onclick=function(){var d=document.getElementById('sun');
+  d.classList.toggle('open');if(d.classList.contains('open'))upd();};
+ upd();
+}
+
 var PN=document.getElementById('panel');
 function buildPanel(){
  var h='<div class="ph"><b>المقاسات والأسماء</b><button id="pX">✕</button></div><div class="pb">';
@@ -503,12 +695,14 @@ function closePanel(){PN.classList.remove('open');}
 document.getElementById('bSet').onclick=function(){if(PN.classList.contains('open'))closePanel();else openPanel();};
 
 layout();mkPath();build();upload();labels();
-buildPanel();
+buildPanel();sunUI();
 AV.x=G.path[0][0];AV.z=G.path[0][1];AV.i=1;
 WP.x=G.x2+2.4;WP.z=G.z1-1.4;WP.yaw=Math.PI;WP.pit=0;
 cam.tx=G.Wt/2;cam.tz=G.Zt/2;cam.dist=Math.max(G.Wt,G.Zt)*1.35;
 if(Hc/Wc>1.15){cam.yaw=1.5708;cam.dist=Math.max(G.Wt,G.Zt)*2.0;}
 if(location.hash==='#edit')openPanel();
+if(location.hash==='#plan')planOpen();
+if(location.hash==='#sun')document.getElementById('bSun').click();
 if(location.hash==='#walk')document.getElementById('bWalk').click();
 if(location.hash==='#pov')document.getElementById('bPov').click();
 if(location.hash==='#top')document.getElementById('bTop').click();
