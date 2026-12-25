@@ -384,10 +384,12 @@ function furn(g){var r=g.rooms;LIGHTS.length=0;FS=1;
       [cx+r*Math.sin(p1)*Math.cos(t1),cy+r*Math.cos(p1),cz+r*Math.sin(p1)*Math.sin(t1)],
       [cx+r*Math.sin(p0)*Math.cos(t1),cy+r*Math.cos(p0),cz+r*Math.sin(p0)*Math.sin(t1)]);}}}
  function pend(x,z,yy,rr,nm){yy=yy||2.05;rr=rr||0.10;var y0=G.H-0.02;
-  CM=4;bar([x,y0,z],[x,yy+rr*0.95,z],0.012,[0.16,0.15,0.14]);
-  B(x-0.03,yy+rr*0.9,z-0.03,x+0.03,yy+rr*1.05,z+0.03,[0.18,0.17,0.16],4);
-  sph(x,yy,z,rr,[1.0,0.68,0.32],9,7);
-  light(x,yy,z,1.7,2.3,1.40,0.60,nm||'ثريا');}
+  CM=4;bar([x,y0,z],[x,yy+rr*1.9,z],0.010,[0.16,0.15,0.14]);
+  disc(x,z,rr*0.55,yy+rr*1.85,yy+rr*1.95,[0.20,0.19,0.18],4,10);
+  disc(x,z,rr*1.62,yy+rr*1.05,yy+rr*1.32,[0.34,0.31,0.27],4,16);
+  disc(x,z,rr*1.45,yy+rr*1.02,yy+rr*1.05,[1.0,0.82,0.55],9,16);
+  sph(x,yy,z,rr*0.72,[1.0,0.74,0.42],9,8);
+  light(x,yy-rr*0.4,z,1.7,2.3,1.40,0.60,nm||'ثريا');}
  function down(x,z){CM=9;disc(x,z,0.055,G.H-0.03,G.H-0.012,[1.0,0.80,0.55],9,6);CM=0;}
  // ---- صالة ----
  var A0=r[0];
