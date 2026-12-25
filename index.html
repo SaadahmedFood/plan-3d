@@ -251,6 +251,7 @@ function seg(s,e,y0,y1){if(e-s<1e-4||y1-y0<1e-4)return;
  var ax=x0+dx*s,az=z0+dz*s,bx=x0+dx*e,bz=z0+dz*e;
  var c=Math.abs(dz)<1e-6?[Math.min(ax,bx),z0-th/2,Math.max(ax,bx),z0+th/2]:[x0-th/2,Math.min(az,bz),x0+th/2,Math.max(az,bz)];
  box(c[0],y0,c[1],c[2],y1,c[3],(th>0.2?C.ext:C.wall)); if(y0<0.95)COL.push([c[0],c[1],c[2],c[3]]);
+ if(y0<0.002)box(c[0]-0.012,0,c[1]-0.012,c[2]+0.012,0.085,c[3]+0.012,[0.84,0.83,0.80]);
  if(y1>=h-1e-6){box(c[0],h,c[1],c[2],h+0.035,c[3],C.cap);}}
 for(var i=0;i<ops.length;i++){var o=ops[i];if(o[0]<cur-1e-6||o[1]>L+1e-6)continue;seg(cur,o[0],0,h);seg(o[0],o[1],0,o[2]);seg(o[0],o[1],o[3],h);cur=o[1];}
 seg(cur,L,0,h);}
